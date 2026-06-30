@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>비주얼 타이머</title>
+  
+  <!-- iOS PWA 독립 실행형 앱 최적화 메타 태그 -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon.png">
+  
+  <style>
+    :root {
+      --bg-color: #121212;
+      --text-color: #ffffff;
+      --primary-color: #ff3b30;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .container {
+      text-align: center;
+      width: 100%;
+      max-width: 400px;
+      padding: 20px;
+      box-sizing: border-box;
+    }
+    #timer-canvas {
+      background: transparent;
+      cursor: pointer;
+      touch-action: none; /* 브라우저 기본 터치 제스처 비활성화 */
+    }
+    .digital-time {
+      font-size: 2.8rem;
+      font-weight: 300;
+      margin: 25px 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .controls {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+    }
+    button {
+      background-color: #2c2c2e;
+      color: white;
+      border: none;
+      padding: 14px 35px;
+      font-size: 1.05rem;
+      border-radius: 25px;
+      font-weight: 600;
+      transition: background 0.2s, transform 0.1s;
+    }
+    button:active {
+      transform: scale(0.96);
+    }
+    button#reset-btn {
+      background-color: #3a3a3c;
+    }
+    button#start-btn {
+      background-color: #34c759;
+      width: 120px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <!-- 시각적 디스크 표현용 Canvas -->
+    <canvas id="timer-canvas"></canvas>
+    
+    <!-- 디지털 시간 표시 -->
+    <div class="digital-time" id="digital-display">60:00</div>
+    
+    <!-- 컨트롤 버튼 -->
+    <div class="controls">
+      <button id="reset-btn">리셋</button>
+      <button id="start-btn">시작</button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    // 오프라인 구동을 위한 서비스 워커 등록
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(err => console.log("SW Register Error:", err));
+    }
+  </script>
+</body>
+</html>
