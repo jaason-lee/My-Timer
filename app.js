@@ -6,6 +6,7 @@ const ctx = canvas.getContext('2d');
 const startBtn = document.getElementById('start-btn');
 const resetBtn = document.getElementById('reset-btn');
 const digitalDisplay = document.getElementById('digital-display');
+const volumeSlider = document.getElementById('volume-slider');
 
 // iOS PWA 환경에서 화면 꺼짐을 강제로 막기 위한 0.1초 투명 더미 비디오 동적 주입
 const iosWakeVideo = document.createElement('video');
@@ -22,6 +23,12 @@ let isRunning = false;
 let endTime = null;
 let animationFrameId = null;
 let wakeLock = null;
+let currentVolume = 0.5; // 기본 볼륨 (50%)
+
+// 볼륨 슬라이더 조작 이벤트 연결
+volumeSlider.addEventListener('input', (e) => {
+  currentVolume = parseFloat(e.target.value);
+});
 
 // Retina 디스플레이 대응 및 반응형 크기 보정 계산
 function resizeCanvas() {
@@ -61,7 +68,6 @@ function drawTimer() {
   if (portion > 0) {
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    // 12시 방향(-Math.PI/2)에서 시작하여 남은 비율만큼 시계방향 채움
     ctx.arc(cx, cy, radius, -Math.PI / 2, -Math.PI / 2 + (2 * Math.PI * portion), false);
     ctx.lineTo(cx, cy);
     ctx.fillStyle = '#ff3b30';
@@ -127,36 +133,31 @@ function setupEvents() {
   function handleSetTime(e) {
     if (isRunning) return;
     
-    // iOS 드래그 시 웹 화면 전체가 쓸려 내려가는 바운스 스크롤 현상 원천 잠금
     if (e.cancelable) e.preventDefault();
     
     const rect = canvas.getBoundingClientRect();
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
     
-    // Canvas 중심점을 기준으로 오프셋 계산
     const x = clientX - (rect.left + rect.width / 2);
     const y = clientY - (rect.top + rect.height / 2);
     
-    // 12시 방향을 기준점으로 360도 각도 계산
     let angle = Math.atan2(y, x) + Math.PI / 2;
     if (angle < 0) angle += 2 * Math.PI;
     
     const percent = angle / (2 * Math.PI);
     remainingTime = Math.round(percent * maxDuration);
-    if (remainingTime < 15) remainingTime = 0; // 초반 터치 불감 영역 보정
+    if (remainingTime < 15) remainingTime = 0; 
     
     drawTimer();
   }
   
-  // 마우스 이벤트 매핑
   canvas.addEventListener('mousedown', (e) => {
     handleSetTime(e);
     window.addEventListener('mousemove', handleSetTime);
   });
   window.addEventListener('mouseup', () => window.removeEventListener('mousemove', handleSetTime));
   
-  // iOS 전용 터치 이벤트 매핑 (passive: false 필수)
   canvas.addEventListener('touchstart', (e) => {
     handleSetTime(e);
     canvas.addEventListener('touchmove', handleSetTime, { passive: false });
@@ -184,7 +185,6 @@ async function toggleTimer() {
     startBtn.textContent = '일시정지';
     startBtn.style.backgroundColor = '#ff9500';
     
-    // Wake Lock 표준 선시도 -> 거부 시 iOS 비디오 재생 꼼수 자동 백업 구동
     if ('wakeLock' in navigator) {
       try { 
         wakeLock = await navigator.wakeLock.request('screen'); 
@@ -224,29 +224,38 @@ function resetTimer() {
 }
 
 // ==========================================
-// 6. 메모리 오버플로우 방지형 웹 오디오 비프음 알람
+// 6. 내장 주파수 합성형 '딩동' 차임벨 알람 엔진
 // ==========================================
 function playAlarm() {
   if (!audioCtx) return;
   
+  const now = audioCtx.currentTime;
+  
+  // 1) 맑은 소리를 내기 위한 사인파(Sine) 오실레이터와 볼륨 노드 생성
   const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
+  const gainNode = audioCtx.createGain();
   
   osc.type = 'sine';
-  osc.frequency.setValueAtTime(880, audioCtx.currentTime); 
   
-  gain.gain.setValueAtTime(0.6, audioCtx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.2); 
+  // 2) '딩동' 음계 주파수 타임라인 매핑
+  // 0초에 '딩'(A5 음, 880Hz)으로 시작해서 0.3초 뒤에 '동'(C6 음, 1046.5Hz)으로 부드럽게 주파수 변경
+  osc.frequency.setValueAtTime(880, now);
+  osc.frequency.setValueAtTime(1046.5, now + 0.3); 
   
-  osc.connect(gain);
-  gain.connect(audioCtx.destination);
+  // 3) 볼륨(Gain) 페이드 아웃 설정 (음량이 탁 끊기지 않고 잔향처럼 사라지도록 보정)
+  gainNode.gain.setValueAtTime(currentVolume, now);
+  gainNode.gain.exponentialRampToValueAtTime(0.001, now + 1.5); // 1.5초 동안 서서히 작아짐
   
-  osc.start();
-  osc.stop(audioCtx.currentTime + 1.2);
+  // 4) 노드 회로 연결 및 재생 시작
+  osc.connect(gainNode);
+  gainNode.connect(audioCtx.destination);
   
-  // 반복 실행 시 하드웨어 가비지가 쌓여 오디오가 먹통이 되는 브라우저 누수 버그 차단
+  osc.start(now);
+  osc.stop(now + 1.5); // 1.5초 뒤 자동 완전 정지
+  
+  // 5) 하드웨어 메모리 해제 (누수 차단)
   setTimeout(() => {
     osc.disconnect();
-    gain.disconnect();
-  }, 1500);
+    gainNode.disconnect();
+  }, 1800);
 }
